@@ -11,16 +11,27 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.ShareSpace">
+
         <activity
-            android:name=".MainActivity"
+            android:name=".SplashActivity"
             android:exported="true"
-            android:windowSoftInputMode="adjustResize">
+            android:screenOrientation="portrait">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity android:name=".LoginActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".RegisterActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".MainActivity" android:exported="false" android:screenOrientation="portrait" />
+
+        <activity android:name=".WorkspaceDetailsActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".CreateWorkspaceActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".CreateTaskActivity" android:exported="false" android:screenOrientation="portrait" />
+
+        <activity android:name=".NotificationsActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".ProfileActivity" android:exported="false" android:screenOrientation="portrait" />
     </application>
 
 </manifest>

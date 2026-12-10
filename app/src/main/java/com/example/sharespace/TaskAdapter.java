@@ -1,7 +1,7 @@
 package com.example.sharespace;
 
-import android.graphics.Paint;
 import android.content.Context;
+import android.graphics.Paint;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -13,11 +13,21 @@ import java.util.List;
 
 public class TaskAdapter extends RecyclerView.Adapter<TaskAdapter.VH> {
 
+    public interface OnTaskClick {
+        void onClick(Task task);
+    }
+
     private final List<Task> items;
+    private OnTaskClick listener;
+    private boolean showAssignee = false;
 
     public TaskAdapter(List<Task> items) {
         this.items = items;
     }
+
+    public void setOnTaskClick(OnTaskClick listener) { this.listener = listener; }
+
+    public void setShowAssignee(boolean show) { this.showAssignee = show; }
 
     @NonNull
     @Override
@@ -33,18 +43,23 @@ public class TaskAdapter extends RecyclerView.Adapter<TaskAdapter.VH> {
         Context c = h.itemView.getContext();
 
         h.title.setText(t.getTitle());
-        boolean done = t.getStatus().equals("Completed");
-        h.deadline.setText(done ? t.getDeadline() : "Deadline: " + t.getDeadline());
-        if (done) {
+
+        String line = t.isCompleted() ? "Completed" : "Deadline: " + t.getDeadline();
+        if (showAssignee && !t.getAssignedToName().isEmpty()) {
+            line += " · " + t.getAssignedToName();
+        }
+        h.deadline.setText(line);
+        h.deadline.setTextColor(ContextCompat.getColor(c,
+                t.isOverdue() ? R.color.priority_high : R.color.text_secondary));
+
+        if (t.isCompleted()) {
             h.title.setPaintFlags(h.title.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
         } else {
             h.title.setPaintFlags(h.title.getPaintFlags() & ~Paint.STRIKE_THRU_TEXT_FLAG);
         }
-        h.priority.setText(t.getPriority());
 
-        // Pick chip colors from the priority
-        int textColor;
-        int bgColor;
+        h.priority.setText(t.getPriority());
+        int textColor, bgColor;
         switch (t.getPriority()) {
             case "High":
                 textColor = R.color.priority_high;
@@ -61,6 +76,12 @@ public class TaskAdapter extends RecyclerView.Adapter<TaskAdapter.VH> {
         }
         h.priority.setTextColor(ContextCompat.getColor(c, textColor));
         h.priority.getBackground().mutate().setTint(ContextCompat.getColor(c, bgColor));
+
+        if (listener != null) {
+            h.itemView.setOnClickListener(v -> listener.onClick(t));
+        } else {
+            h.itemView.setOnClickListener(null);
+        }
     }
 
     @Override

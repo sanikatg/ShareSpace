@@ -36,6 +36,10 @@ public class WorkspaceDetailsActivity extends AppCompatActivity {
     private TextView tvInfo;
     private MaterialButton btnAddMember, btnCreateTask;
 
+    private final List<Task> tasks = new ArrayList<>();
+    private TaskAdapter taskAdapter;
+    private boolean isAdmin = false;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -65,13 +69,12 @@ public class WorkspaceDetailsActivity extends AppCompatActivity {
         rvMembers.setAdapter(memberAdapter);
 
         // Tasks are still sample data until the tasks step
-        List<Task> tasks = new ArrayList<>();
-        tasks.add(new Task("Buy groceries", "Today", "High", "To Do"));
-        tasks.add(new Task("Clean kitchen", "Tomorrow", "Medium", "In Progress"));
-        tasks.add(new Task("Pay electricity bill", "Today", "High", "To Do"));
         RecyclerView rvTasks = findViewById(R.id.rvTasks);
         rvTasks.setLayoutManager(new LinearLayoutManager(this));
-        rvTasks.setAdapter(new TaskAdapter(tasks));
+        taskAdapter = new TaskAdapter(tasks);
+        taskAdapter.setShowAssignee(true);
+        taskAdapter.setOnTaskClick(t -> TaskUtils.showActions(this, t, isAdmin, this::loadTasks));
+        rvTasks.setAdapter(taskAdapter);
 
         btnAddMember.setOnClickListener(v -> showAddMemberDialog());
 
@@ -94,6 +97,27 @@ public class WorkspaceDetailsActivity extends AppCompatActivity {
         });
 
         loadMembers();
+    }
+    @Override
+    protected void onResume() {
+        super.onResume();
+        loadTasks(); // refresh after coming back from Create Task
+    }
+
+    private void loadTasks() {
+        db.collection("tasks").whereEqualTo("workspaceId", workspaceId).get()
+                .addOnSuccessListener(snap -> {
+                    List<Task> loaded = new ArrayList<>();
+                    for (DocumentSnapshot d : snap.getDocuments()) loaded.add(TaskUtils.fromDoc(d));
+                    TaskUtils.sortByDeadline(loaded);
+
+                    tasks.clear();
+                    tasks.addAll(loaded);
+                    taskAdapter.notifyDataSetChanged();
+                    ((TextView) findViewById(R.id.tvTasksHeading)).setText("Tasks · " + tasks.size());
+                })
+                .addOnFailureListener(e -> Toast.makeText(this,
+                        "Could not load tasks: " + e.getMessage(), Toast.LENGTH_LONG).show());
     }
 
     // Load memberships of this workspace, then each member's name from USERS
@@ -139,7 +163,7 @@ public class WorkspaceDetailsActivity extends AppCompatActivity {
         for (Member m : loaded) {
             if (m.getUserId().equals(myUid) && m.getRole().equals("Admin")) isAdmin = true;
         }
-
+        this.isAdmin = isAdmin;
         members.clear();
         members.addAll(loaded);
         memberAdapter.setViewer(isAdmin, myUid);

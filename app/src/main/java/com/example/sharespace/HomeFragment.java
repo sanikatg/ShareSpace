@@ -27,6 +27,9 @@ public class HomeFragment extends Fragment {
     private WorkspaceAdapter workspaceAdapter;
     private TextView tvEmpty;
     private FirebaseFirestore db;
+    private final List<Task> todayTasks = new ArrayList<>();
+    private TaskAdapter taskAdapter;
+
 
     @Nullable
     @Override
@@ -59,15 +62,12 @@ public class HomeFragment extends Fragment {
         });
         rvWorkspaces.setAdapter(workspaceAdapter);
 
-        // Today's tasks are still sample data until the tasks step
-        List<Task> tasks = new ArrayList<>();
-        tasks.add(new Task("Buy groceries", "Today", "High", "To Do"));
-        tasks.add(new Task("Clean kitchen", "Today", "Medium", "In Progress"));
-        tasks.add(new Task("Pay electricity bill", "Today", "High", "To Do"));
-
         RecyclerView rvTasks = view.findViewById(R.id.rvTasks);
         rvTasks.setLayoutManager(new LinearLayoutManager(requireContext()));
-        rvTasks.setAdapter(new TaskAdapter(tasks));
+        taskAdapter = new TaskAdapter(todayTasks);
+        taskAdapter.setOnTaskClick(t ->
+                TaskUtils.showActions(requireActivity(), t, false, this::loadTodayTasks));
+        rvTasks.setAdapter(taskAdapter);
 
         view.findViewById(R.id.btnCreateWorkspace).setOnClickListener(v ->
                 startActivity(new Intent(requireContext(), CreateWorkspaceActivity.class)));
@@ -80,6 +80,28 @@ public class HomeFragment extends Fragment {
     public void onResume() {
         super.onResume();
         loadWorkspaces();
+        loadTodayTasks();
+    }
+
+    // My tasks that are due today or overdue and not finished yet
+    private void loadTodayTasks() {
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null) return;
+
+        db.collection("tasks").whereEqualTo("assignedTo", user.getUid()).get()
+                .addOnSuccessListener(snap -> {
+                    if (!isAdded()) return;
+                    long endOfToday = TaskUtils.endOfToday();
+                    List<Task> loaded = new ArrayList<>();
+                    for (DocumentSnapshot d : snap.getDocuments()) {
+                        Task t = TaskUtils.fromDoc(d);
+                        if (!t.isCompleted() && t.getDeadlineMillis() <= endOfToday) loaded.add(t);
+                    }
+                    TaskUtils.sortByDeadline(loaded);
+                    todayTasks.clear();
+                    todayTasks.addAll(loaded);
+                    taskAdapter.notifyDataSetChanged();
+                });
     }
 
     // Step 1: find the workspaces this user belongs to

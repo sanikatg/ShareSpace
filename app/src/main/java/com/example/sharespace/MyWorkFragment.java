@@ -5,15 +5,26 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
+import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestore;
 import java.util.ArrayList;
 import java.util.List;
 
 public class MyWorkFragment extends Fragment {
+
+    private final List<Task> todo = new ArrayList<>();
+    private final List<Task> inProgress = new ArrayList<>();
+    private final List<Task> done = new ArrayList<>();
+    private TaskAdapter todoAdapter, progressAdapter, doneAdapter;
+    private TextView tvTodo, tvProgress, tvDone;
 
     @Nullable
     @Override
@@ -21,33 +32,68 @@ public class MyWorkFragment extends Fragment {
                              @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_my_work, container, false);
 
-        // Dummy data (later: tasks where assignedTo == current user)
-        List<Task> todo = new ArrayList<>();
-        todo.add(new Task("Buy groceries", "Today", "High", "To Do"));
-        todo.add(new Task("Pay electricity bill", "20 Nov", "High", "To Do"));
+        tvTodo = view.findViewById(R.id.tvTodoHeading);
+        tvProgress = view.findViewById(R.id.tvProgressHeading);
+        tvDone = view.findViewById(R.id.tvDoneHeading);
 
-        List<Task> inProgress = new ArrayList<>();
-        inProgress.add(new Task("Clean kitchen", "Tomorrow", "Medium", "In Progress"));
-
-        List<Task> done = new ArrayList<>();
-        done.add(new Task("Take out garbage", "Completed yesterday", "Low", "Completed"));
-        done.add(new Task("Water the plants", "Completed 2 days ago", "Low", "Completed"));
-
-        setupList(view, R.id.rvTodo, todo);
-        setupList(view, R.id.rvProgress, inProgress);
-        setupList(view, R.id.rvDone, done);
-
-        ((TextView) view.findViewById(R.id.tvTodoHeading)).setText("TO DO · " + todo.size());
-        ((TextView) view.findViewById(R.id.tvProgressHeading)).setText("IN PROGRESS · " + inProgress.size());
-        ((TextView) view.findViewById(R.id.tvDoneHeading)).setText("COMPLETED · " + done.size());
-
+        todoAdapter = setupList(view, R.id.rvTodo, todo);
+        progressAdapter = setupList(view, R.id.rvProgress, inProgress);
+        doneAdapter = setupList(view, R.id.rvDone, done);
         return view;
     }
 
-    // Same TaskAdapter and card used on Home, reused here
-    private void setupList(View view, int recyclerId, List<Task> tasks) {
+    private TaskAdapter setupList(View view, int recyclerId, List<Task> tasks) {
         RecyclerView rv = view.findViewById(recyclerId);
         rv.setLayoutManager(new LinearLayoutManager(requireContext()));
-        rv.setAdapter(new TaskAdapter(tasks));
+        TaskAdapter adapter = new TaskAdapter(tasks);
+        // Tap a task to change its status
+        adapter.setOnTaskClick(t -> TaskUtils.showActions(requireActivity(), t, false, this::loadTasks));
+        rv.setAdapter(adapter);
+        return adapter;
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        loadTasks();
+    }
+
+    // Tasks assigned to the logged-in user, across all workspaces
+    private void loadTasks() {
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null) return;
+
+        FirebaseFirestore.getInstance().collection("tasks")
+                .whereEqualTo("assignedTo", user.getUid()).get()
+                .addOnSuccessListener(snap -> {
+                    if (!isAdded()) return;
+                    todo.clear();
+                    inProgress.clear();
+                    done.clear();
+
+                    for (DocumentSnapshot d : snap.getDocuments()) {
+                        Task t = TaskUtils.fromDoc(d);
+                        if (t.getStatus().equals("Completed")) done.add(t);
+                        else if (t.getStatus().equals("In Progress")) inProgress.add(t);
+                        else todo.add(t);
+                    }
+                    TaskUtils.sortByDeadline(todo);
+                    TaskUtils.sortByDeadline(inProgress);
+                    TaskUtils.sortByDeadline(done);
+
+                    todoAdapter.notifyDataSetChanged();
+                    progressAdapter.notifyDataSetChanged();
+                    doneAdapter.notifyDataSetChanged();
+
+                    tvTodo.setText("TO DO · " + todo.size());
+                    tvProgress.setText("IN PROGRESS · " + inProgress.size());
+                    tvDone.setText("COMPLETED · " + done.size());
+                })
+                .addOnFailureListener(e -> {
+                    if (isAdded()) {
+                        Toast.makeText(requireContext(), "Could not load tasks: " + e.getMessage(),
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
     }
 }

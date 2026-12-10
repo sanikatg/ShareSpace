@@ -12,10 +12,24 @@ import java.util.List;
 
 public class MemberAdapter extends RecyclerView.Adapter<MemberAdapter.VH> {
 
-    private final List<Member> items;
+    public interface OnRemoveClick {
+        void onRemove(Member member);
+    }
 
-    public MemberAdapter(List<Member> items) {
+    private final List<Member> items;
+    private final OnRemoveClick listener;
+    private boolean isAdmin = false;
+    private String myUid = "";
+
+    public MemberAdapter(List<Member> items, OnRemoveClick listener) {
         this.items = items;
+        this.listener = listener;
+    }
+
+    // Tells the adapter who is looking, so only Admins see Remove
+    public void setViewer(boolean isAdmin, String myUid) {
+        this.isAdmin = isAdmin;
+        this.myUid = myUid;
     }
 
     @NonNull
@@ -32,27 +46,32 @@ public class MemberAdapter extends RecyclerView.Adapter<MemberAdapter.VH> {
         Context c = h.itemView.getContext();
 
         h.initial.setText(m.getName().substring(0, 1).toUpperCase());
-        h.name.setText(m.getName());
+        h.name.setText(m.getUserId().equals(myUid) ? m.getName() + " (You)" : m.getName());
         h.role.setText(m.getRole());
 
-        // Admin gets the brand color, Member gets a neutral chip
-        boolean isAdmin = m.getRole().equals("Admin");
+        boolean memberIsAdmin = m.getRole().equals("Admin");
         h.role.setTextColor(ContextCompat.getColor(c,
-                isAdmin ? R.color.primary : R.color.text_secondary));
+                memberIsAdmin ? R.color.primary : R.color.text_secondary));
         h.role.getBackground().mutate().setTint(ContextCompat.getColor(c,
-                isAdmin ? R.color.primary_light : R.color.chip_neutral_bg));
+                memberIsAdmin ? R.color.primary_light : R.color.chip_neutral_bg));
+
+        // Admins can remove other members, never themselves
+        boolean canRemove = isAdmin && !m.getUserId().equals(myUid);
+        h.remove.setVisibility(canRemove ? View.VISIBLE : View.GONE);
+        h.remove.setOnClickListener(v -> listener.onRemove(m));
     }
 
     @Override
     public int getItemCount() { return items.size(); }
 
     static class VH extends RecyclerView.ViewHolder {
-        TextView initial, name, role;
+        TextView initial, name, role, remove;
         VH(@NonNull View itemView) {
             super(itemView);
             initial = itemView.findViewById(R.id.tvMemberInitial);
             name = itemView.findViewById(R.id.tvMemberName);
             role = itemView.findViewById(R.id.tvMemberRole);
+            remove = itemView.findViewById(R.id.tvRemove);
         }
     }
 }

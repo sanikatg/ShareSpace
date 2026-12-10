@@ -69,12 +69,12 @@
                             android:textSize="20sp" />
 
                         <TextView
-                            android:id="@+id/tvMembersHeading"
+                            android:id="@+id/tvInfo"
                             style="@style/TextCaption"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="4 Members · 12 Tasks"
+                            android:text="Loading..."
                             android:textSize="13sp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -101,6 +101,7 @@
                     android:textColor="@color/primary"
                     android:textSize="12sp"
                     android:textStyle="bold"
+                    android:visibility="gone"
                     app:strokeColor="@color/primary" />
 
                 <com.google.android.material.button.MaterialButton
@@ -117,6 +118,7 @@
                     android:textAllCaps="false"
                     android:textSize="12sp"
                     android:textStyle="bold"
+                    android:visibility="gone"
                     app:backgroundTint="@color/primary" />
 
                 <com.google.android.material.button.MaterialButton
@@ -137,6 +139,7 @@
             </LinearLayout>
 
             <TextView
+                android:id="@+id/tvMembersHeading"
                 style="@style/TextHeading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

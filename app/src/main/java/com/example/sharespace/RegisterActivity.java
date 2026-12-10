@@ -79,7 +79,7 @@ public class RegisterActivity extends AppCompatActivity {
         Map<String, Object> data = new HashMap<>();
         data.put("userId", user.getUid());
         data.put("name", name);
-        data.put("email", email);
+        data.put("email", email.toLowerCase());
         data.put("profileImage", "");
         data.put("createdAt", FieldValue.serverTimestamp());
 

@@ -72,4 +72,9 @@ public class MainActivity extends AppCompatActivity {
             bottomNav.setSelectedItemId(R.id.nav_home);
         }
     }
+    @Override
+    protected void onResume() {
+        super.onResume();
+        ReminderUtils.generate(null);
+    }
 }

@@ -1,6 +1,7 @@
 package com.example.sharespace;
 
 import android.content.Context;
+import android.graphics.Typeface;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -13,10 +14,16 @@ import java.util.List;
 
 public class NotificationAdapter extends RecyclerView.Adapter<NotificationAdapter.VH> {
 
-    private final List<AppNotification> items;
+    public interface OnNotificationClick {
+        void onClick(AppNotification notification, int position);
+    }
 
-    public NotificationAdapter(List<AppNotification> items) {
+    private final List<AppNotification> items;
+    private final OnNotificationClick listener;
+
+    public NotificationAdapter(List<AppNotification> items, OnNotificationClick listener) {
         this.items = items;
+        this.listener = listener;
     }
 
     @NonNull
@@ -35,7 +42,10 @@ public class NotificationAdapter extends RecyclerView.Adapter<NotificationAdapte
         h.message.setText(n.getMessage());
         h.time.setText(n.getTime());
 
-        // Icon and colors depend on the notification type
+        // Unread: bold text and a dot
+        h.message.setTypeface(null, n.isRead() ? Typeface.NORMAL : Typeface.BOLD);
+        h.dot.setVisibility(n.isRead() ? View.GONE : View.VISIBLE);
+
         int icon, color, bg;
         switch (n.getType()) {
             case "deadline":
@@ -62,6 +72,11 @@ public class NotificationAdapter extends RecyclerView.Adapter<NotificationAdapte
         h.icon.setImageResource(icon);
         h.icon.setColorFilter(ContextCompat.getColor(c, color));
         h.icon.getBackground().mutate().setTint(ContextCompat.getColor(c, bg));
+
+        h.itemView.setOnClickListener(v -> {
+            int pos = h.getBindingAdapterPosition();
+            if (pos != RecyclerView.NO_POSITION) listener.onClick(items.get(pos), pos);
+        });
     }
 
     @Override
@@ -70,11 +85,13 @@ public class NotificationAdapter extends RecyclerView.Adapter<NotificationAdapte
     static class VH extends RecyclerView.ViewHolder {
         ImageView icon;
         TextView message, time;
+        View dot;
         VH(@NonNull View itemView) {
             super(itemView);
             icon = itemView.findViewById(R.id.ivIcon);
             message = itemView.findViewById(R.id.tvMessage);
             time = itemView.findViewById(R.id.tvTime);
+            dot = itemView.findViewById(R.id.vUnread);
         }
     }
 }

@@ -25,4 +25,15 @@
         android:layout_weight="1"
         android:clipToPadding="false"
         android:padding="20dp" />
+
+    <TextView
+        android:id="@+id/tvEmpty"
+        style="@style/TextCaption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:padding="40dp"
+        android:text="You're all caught up 🎉\nNew task activity will show up here."
+        android:textSize="14sp"
+        android:visibility="gone" />
 </LinearLayout>

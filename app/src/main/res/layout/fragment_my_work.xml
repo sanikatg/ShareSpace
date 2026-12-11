@@ -19,6 +19,17 @@
             android:textSize="14sp" />
 
         <TextView
+            android:id="@+id/tvEmptyWork"
+            style="@style/TextCaption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:padding="24dp"
+            android:text="No tasks assigned to you yet. Tasks an Admin assigns to you will appear here."
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/tvTodoHeading"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

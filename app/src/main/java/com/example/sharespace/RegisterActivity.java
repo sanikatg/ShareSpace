@@ -67,7 +67,7 @@ public class RegisterActivity extends AppCompatActivity {
                     })
                     .addOnFailureListener(e -> {
                         setLoading(false);
-                        Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, ErrorUtils.friendly(e), Toast.LENGTH_LONG).show();
                     });
         });
 

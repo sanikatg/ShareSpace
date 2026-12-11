@@ -45,7 +45,7 @@ public class LoginActivity extends AppCompatActivity {
                     })
                     .addOnFailureListener(e -> {
                         setLoading(false);
-                        Toast.makeText(this, "Login failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, ErrorUtils.friendly(e), Toast.LENGTH_LONG).show();
                     });
         });
 
@@ -63,7 +63,7 @@ public class LoginActivity extends AppCompatActivity {
                     .addOnSuccessListener(a -> Toast.makeText(this,
                             "Password reset email sent", Toast.LENGTH_LONG).show())
                     .addOnFailureListener(e -> Toast.makeText(this,
-                            e.getMessage(), Toast.LENGTH_LONG).show());
+                            ErrorUtils.friendly(e), Toast.LENGTH_LONG).show());
         });
     }
 

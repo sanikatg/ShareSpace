@@ -115,6 +115,7 @@ public class WorkspaceDetailsActivity extends AppCompatActivity {
                     tasks.addAll(loaded);
                     taskAdapter.notifyDataSetChanged();
                     ((TextView) findViewById(R.id.tvTasksHeading)).setText("Tasks · " + tasks.size());
+                    findViewById(R.id.tvNoTasks).setVisibility(tasks.isEmpty() ? View.VISIBLE : View.GONE);
                 })
                 .addOnFailureListener(e -> Toast.makeText(this,
                         "Could not load tasks: " + e.getMessage(), Toast.LENGTH_LONG).show());

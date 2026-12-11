@@ -26,6 +26,7 @@ public class HomeFragment extends Fragment {
     private final List<Workspace> workspaces = new ArrayList<>();
     private WorkspaceAdapter workspaceAdapter;
     private TextView tvEmpty;
+    private TextView tvEmptyTasks;
     private FirebaseFirestore db;
     private final List<Task> todayTasks = new ArrayList<>();
     private TaskAdapter taskAdapter;
@@ -49,6 +50,7 @@ public class HomeFragment extends Fragment {
         ((TextView) view.findViewById(R.id.tvGreeting)).setText(greeting + ", " + first + " 👋");
 
         tvEmpty = view.findViewById(R.id.tvEmptyWorkspaces);
+        tvEmptyTasks = view.findViewById(R.id.tvEmptyTasks);
 
         // Workspaces now come from Firestore
         RecyclerView rvWorkspaces = view.findViewById(R.id.rvWorkspaces);
@@ -101,6 +103,7 @@ public class HomeFragment extends Fragment {
                     todayTasks.clear();
                     todayTasks.addAll(loaded);
                     taskAdapter.notifyDataSetChanged();
+                    tvEmptyTasks.setVisibility(todayTasks.isEmpty() ? View.VISIBLE : View.GONE);
                 });
     }
 
@@ -151,7 +154,8 @@ public class HomeFragment extends Fragment {
                                                 }
                                                 workspaces.add(new Workspace(workspaceId, name,
                                                         (int) members.getCount(), (int) taskCount.getCount()));
-                                                workspaceAdapter.notifyItemInserted(workspaces.size() - 1);
+                                                workspaces.sort((a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+                                                workspaceAdapter.notifyDataSetChanged();
                                             }));
                 });
     }

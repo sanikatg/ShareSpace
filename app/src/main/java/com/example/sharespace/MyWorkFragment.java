@@ -25,6 +25,7 @@ public class MyWorkFragment extends Fragment {
     private final List<Task> done = new ArrayList<>();
     private TaskAdapter todoAdapter, progressAdapter, doneAdapter;
     private TextView tvTodo, tvProgress, tvDone;
+    private TextView tvEmptyWork;
 
     @Nullable
     @Override
@@ -35,6 +36,7 @@ public class MyWorkFragment extends Fragment {
         tvTodo = view.findViewById(R.id.tvTodoHeading);
         tvProgress = view.findViewById(R.id.tvProgressHeading);
         tvDone = view.findViewById(R.id.tvDoneHeading);
+        tvEmptyWork = view.findViewById(R.id.tvEmptyWork);
 
         todoAdapter = setupList(view, R.id.rvTodo, todo);
         progressAdapter = setupList(view, R.id.rvProgress, inProgress);
@@ -88,6 +90,8 @@ public class MyWorkFragment extends Fragment {
                     tvTodo.setText("TO DO · " + todo.size());
                     tvProgress.setText("IN PROGRESS · " + inProgress.size());
                     tvDone.setText("COMPLETED · " + done.size());
+                    tvEmptyWork.setVisibility(
+                            todo.isEmpty() && inProgress.isEmpty() && done.isEmpty() ? View.VISIBLE : View.GONE);
                 })
                 .addOnFailureListener(e -> {
                     if (isAdded()) {

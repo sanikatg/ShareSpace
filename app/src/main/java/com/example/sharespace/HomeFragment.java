@@ -10,49 +10,36 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.firestore.AggregateSource;
-import com.google.firebase.firestore.DocumentSnapshot;
-import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
 
 public class HomeFragment extends Fragment {
 
+    private HomeViewModel viewModel;
     private final List<Workspace> workspaces = new ArrayList<>();
-    private WorkspaceAdapter workspaceAdapter;
-    private TextView tvEmpty;
-    private TextView tvEmptyTasks;
-    private FirebaseFirestore db;
     private final List<Task> todayTasks = new ArrayList<>();
+    private WorkspaceAdapter workspaceAdapter;
     private TaskAdapter taskAdapter;
-
 
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_home, container, false);
-        db = FirebaseFirestore.getInstance();
+        viewModel = new ViewModelProvider(this).get(HomeViewModel.class);
 
-        // Greeting with the real first name
+        // Greeting
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         String greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
-        String first = "there";
-        if (user != null && user.getDisplayName() != null && !user.getDisplayName().isEmpty()) {
-            first = user.getDisplayName().split(" ")[0];
-        }
-        ((TextView) view.findViewById(R.id.tvGreeting)).setText(greeting + ", " + first + " 👋");
+        ((TextView) view.findViewById(R.id.tvGreeting))
+                .setText(greeting + ", " + viewModel.getFirstName() + " 👋");
 
-        tvEmpty = view.findViewById(R.id.tvEmptyWorkspaces);
-        tvEmptyTasks = view.findViewById(R.id.tvEmptyTasks);
-
-        // Workspaces now come from Firestore
+        // Lists
         RecyclerView rvWorkspaces = view.findViewById(R.id.rvWorkspaces);
         rvWorkspaces.setLayoutManager(
                 new LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false));
@@ -67,96 +54,50 @@ public class HomeFragment extends Fragment {
         RecyclerView rvTasks = view.findViewById(R.id.rvTasks);
         rvTasks.setLayoutManager(new LinearLayoutManager(requireContext()));
         taskAdapter = new TaskAdapter(todayTasks);
+        // Status changes move into a repository in part 2
         taskAdapter.setOnTaskClick(t ->
-                TaskUtils.showActions(requireActivity(), t, false, this::loadTodayTasks));
+                TaskUtils.showActions(requireActivity(), t, false, viewModel::load));
         rvTasks.setAdapter(taskAdapter);
 
         view.findViewById(R.id.btnCreateWorkspace).setOnClickListener(v ->
                 startActivity(new Intent(requireContext(), CreateWorkspaceActivity.class)));
 
+        // The screen only observes the ViewModel
+        TextView tvEmptyWorkspaces = view.findViewById(R.id.tvEmptyWorkspaces);
+        TextView tvEmptyTasks = view.findViewById(R.id.tvEmptyTasks);
+        LinearProgressIndicator progress = view.findViewById(R.id.progressHome);
+
+        viewModel.getWorkspaces().observe(getViewLifecycleOwner(), list -> {
+            workspaces.clear();
+            workspaces.addAll(list);
+            workspaceAdapter.notifyDataSetChanged();
+            tvEmptyWorkspaces.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
+        });
+
+        viewModel.getTodayTasks().observe(getViewLifecycleOwner(), list -> {
+            todayTasks.clear();
+            todayTasks.addAll(list);
+            taskAdapter.notifyDataSetChanged();
+            tvEmptyTasks.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
+        });
+
+        viewModel.isLoading().observe(getViewLifecycleOwner(), loading ->
+                progress.setVisibility(loading ? View.VISIBLE : View.GONE));
+
+        viewModel.getError().observe(getViewLifecycleOwner(), message -> {
+            if (message != null) {
+                Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show();
+                viewModel.clearError();
+            }
+        });
+
         return view;
     }
 
-    // Reload every time Home becomes visible, so a new workspace shows up straight away
+    // Reload whenever Home becomes visible again
     @Override
     public void onResume() {
         super.onResume();
-        loadWorkspaces();
-        loadTodayTasks();
-    }
-
-    // My tasks that are due today or overdue and not finished yet
-    private void loadTodayTasks() {
-        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
-        if (user == null) return;
-
-        db.collection("tasks").whereEqualTo("assignedTo", user.getUid()).get()
-                .addOnSuccessListener(snap -> {
-                    if (!isAdded()) return;
-                    long endOfToday = TaskUtils.endOfToday();
-                    List<Task> loaded = new ArrayList<>();
-                    for (DocumentSnapshot d : snap.getDocuments()) {
-                        Task t = TaskUtils.fromDoc(d);
-                        if (!t.isCompleted() && t.getDeadlineMillis() <= endOfToday) loaded.add(t);
-                    }
-                    TaskUtils.sortByDeadline(loaded);
-                    todayTasks.clear();
-                    todayTasks.addAll(loaded);
-                    taskAdapter.notifyDataSetChanged();
-                    tvEmptyTasks.setVisibility(todayTasks.isEmpty() ? View.VISIBLE : View.GONE);
-                });
-    }
-
-    // Step 1: find the workspaces this user belongs to
-    private void loadWorkspaces() {
-        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
-        if (user == null) return;
-
-        db.collection("memberships")
-                .whereEqualTo("userId", user.getUid())
-                .get()
-                .addOnSuccessListener(snapshot -> {
-                    if (!isAdded()) return;
-                    workspaces.clear();
-                    workspaceAdapter.notifyDataSetChanged();
-                    tvEmpty.setVisibility(snapshot.isEmpty() ? View.VISIBLE : View.GONE);
-
-                    for (DocumentSnapshot m : snapshot.getDocuments()) {
-                        String workspaceId = m.getString("workspaceId");
-                        if (workspaceId != null) loadWorkspace(workspaceId);
-                    }
-                })
-                .addOnFailureListener(e -> {
-                    if (isAdded()) {
-                        Toast.makeText(requireContext(), "Could not load: " + e.getMessage(),
-                                Toast.LENGTH_LONG).show();
-                    }
-                });
-    }
-
-    // Step 2: load one workspace, then count its members and tasks
-    private void loadWorkspace(String workspaceId) {
-        db.collection("workspaces").document(workspaceId).get()
-                .addOnSuccessListener(doc -> {
-                    if (!isAdded() || !doc.exists()) return;
-                    String name = doc.getString("workspaceName");
-                    if (name == null) return;
-
-                    db.collection("memberships").whereEqualTo("workspaceId", workspaceId)
-                            .count().get(AggregateSource.SERVER)
-                            .addOnSuccessListener(members ->
-                                    db.collection("tasks").whereEqualTo("workspaceId", workspaceId)
-                                            .count().get(AggregateSource.SERVER)
-                                            .addOnSuccessListener(taskCount -> {
-                                                if (!isAdded()) return;
-                                                for (Workspace w : workspaces) {
-                                                    if (w.getId().equals(workspaceId)) return; // no duplicates
-                                                }
-                                                workspaces.add(new Workspace(workspaceId, name,
-                                                        (int) members.getCount(), (int) taskCount.getCount()));
-                                                workspaces.sort((a, b) -> a.getName().compareToIgnoreCase(b.getName()));
-                                                workspaceAdapter.notifyDataSetChanged();
-                                            }));
-                });
+        viewModel.load();
     }
 }

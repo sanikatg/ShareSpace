@@ -12,10 +12,25 @@
         android:orientation="vertical"
         android:padding="20dp">
 
-        <!-- Row 1 of summary cards -->
+        <!-- Workspace selector -->
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/AppDropdown"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Workspace">
+
+            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                android:id="@+id/actWorkspace"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="none" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <!-- Summary cards, row 1 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
             android:orientation="horizontal">
 
             <com.google.android.material.card.MaterialCardView
@@ -32,9 +47,10 @@
                     android:padding="16dp">
 
                     <TextView
+                        android:id="@+id/tvTotal"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="20"
+                        android:text="0"
                         android:textColor="@color/primary"
                         android:textSize="30sp"
                         android:textStyle="bold" />
@@ -62,9 +78,10 @@
                     android:padding="16dp">
 
                     <TextView
+                        android:id="@+id/tvCompleted"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="12"
+                        android:text="0"
                         android:textColor="@color/status_done"
                         android:textSize="30sp"
                         android:textStyle="bold" />
@@ -79,7 +96,7 @@
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
 
-        <!-- Row 2 of summary cards -->
+        <!-- Summary cards, row 2 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -100,9 +117,10 @@
                     android:padding="16dp">
 
                     <TextView
+                        android:id="@+id/tvPending"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="6"
+                        android:text="0"
                         android:textColor="@color/status_progress"
                         android:textSize="30sp"
                         android:textStyle="bold" />
@@ -130,9 +148,10 @@
                     android:padding="16dp">
 
                     <TextView
+                        android:id="@+id/tvOverdue"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="2"
+                        android:text="0"
                         android:textColor="@color/priority_high"
                         android:textSize="30sp"
                         android:textStyle="bold" />
@@ -173,30 +192,33 @@
                         android:text="Completion Progress" />
 
                     <TextView
+                        android:id="@+id/tvPercent"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="60%"
+                        android:text="0%"
                         android:textColor="@color/primary"
                         android:textSize="18sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
                 <com.google.android.material.progressindicator.LinearProgressIndicator
+                    android:id="@+id/progressOverall"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
-                    android:progress="60"
+                    android:progress="0"
                     app:indicatorColor="@color/primary"
                     app:trackColor="@color/primary_light"
                     app:trackCornerRadius="8dp"
                     app:trackThickness="14dp" />
 
                 <TextView
+                    android:id="@+id/tvProgressCaption"
                     style="@style/TextCaption"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="12 of 20 tasks completed"
+                    android:text="0 of 0 tasks completed"
                     android:textSize="13sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -218,8 +240,15 @@
                     style="@style/TextHeading"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="16dp"
                     android:text="Member Workload" />
+
+                <TextView
+                    style="@style/TextCaption"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:text="Open tasks per member"
+                    android:textSize="12sp" />
 
                 <LinearLayout
                     android:id="@+id/workloadList"
@@ -234,7 +263,7 @@
                     android:background="@drawable/bg_chip"
                     android:backgroundTint="@color/primary_light"
                     android:padding="12dp"
-                    android:text="⚖️ FairWork: Rahul currently has fewer assigned tasks."
+                    android:text="⚖️ FairWork"
                     android:textColor="@color/primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />

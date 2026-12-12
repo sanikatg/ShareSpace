@@ -5,31 +5,22 @@ import android.os.Bundle;
 import android.widget.ArrayAdapter;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.lifecycle.ViewModelProvider;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
-import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.firestore.DocumentReference;
-import com.google.firebase.firestore.DocumentSnapshot;
-import com.google.firebase.firestore.FieldValue;
-import com.google.firebase.firestore.FirebaseFirestore;
-import com.google.firebase.firestore.WriteBatch;
 import java.util.ArrayList;
 import java.util.Calendar;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 public class CreateTaskActivity extends AppCompatActivity {
 
     private static final String[] MONTHS = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
             "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 
-    private FirebaseFirestore db;
-    private String workspaceId;
-    private String myUid;
+    private CreateTaskViewModel viewModel;
 
     private final List<String> memberIds = new ArrayList<>();
     private final List<String> memberNames = new ArrayList<>();
@@ -45,9 +36,9 @@ public class CreateTaskActivity extends AppCompatActivity {
         setContentView(R.layout.activity_create_task);
         UiUtils.applyInsets(findViewById(R.id.main));
 
-        db = FirebaseFirestore.getInstance();
-        workspaceId = getIntent().getStringExtra("workspace_id");
-        myUid = FirebaseAuth.getInstance().getCurrentUser().getUid();
+        viewModel = new ViewModelProvider(this).get(CreateTaskViewModel.class);
+        viewModel.setWorkspaceId(getIntent().getStringExtra("workspace_id"));
+        String myUid = new AuthRepository().getUid();
 
         MaterialToolbar toolbar = findViewById(R.id.toolbar);
         toolbar.setNavigationOnClickListener(v -> finish());
@@ -67,10 +58,8 @@ public class CreateTaskActivity extends AppCompatActivity {
         actPriority.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, priorities));
         actPriority.setText(priorities[1], false);
 
-        // The "Assign to" list is filled with the real members of this workspace
         actAssignTo.setOnItemClickListener((parent, view, position, id) ->
                 selectedMember = memberNames.indexOf((String) parent.getItemAtPosition(position)));
-        loadMembers(actAssignTo);
 
         etStart.setOnClickListener(v -> pickDate(etStart, false));
         tilStart.setEndIconOnClickListener(v -> pickDate(etStart, false));
@@ -102,89 +91,52 @@ public class CreateTaskActivity extends AppCompatActivity {
                 return;
             }
 
-            btnCreate.setEnabled(false);
-            btnCreate.setText("Creating...");
-
-            String assigneeId = memberIds.get(selectedMember);
-            String assigneeName = memberNames.get(selectedMember);
-
-            DocumentReference taskRef = db.collection("tasks").document();
-            Map<String, Object> task = new HashMap<>();
-            task.put("taskId", taskRef.getId());
-            task.put("workspaceId", workspaceId);
-            task.put("title", title);
-            task.put("description", description);
-            task.put("assignedTo", assigneeId);
-            task.put("assignedToName", assigneeName);
-            task.put("createdBy", myUid);
-            task.put("startDate", start);
-            task.put("deadline", deadlineMillis);
-            task.put("priority", actPriority.getText().toString().toUpperCase());
-            task.put("status", "PENDING");
-            task.put("createdAt", FieldValue.serverTimestamp());
-
-            WriteBatch batch = db.batch();
-            batch.set(taskRef, task);
-
-            // Tell the assignee, unless they assigned it to themselves
-            if (!assigneeId.equals(myUid)) {
-                DocumentReference nRef = db.collection("notifications").document();
-                batch.set(nRef, TaskUtils.notificationData(nRef.getId(), assigneeId, workspaceId,
-                        taskRef.getId(), "New task assigned to you: " + title));
-            }
-
-            batch.commit()
-                    .addOnSuccessListener(a -> {
-                        Toast.makeText(this, "Task created", Toast.LENGTH_SHORT).show();
-                        finish();
-                    })
-                    .addOnFailureListener(e -> {
-                        btnCreate.setEnabled(true);
-                        btnCreate.setText("Create Task");
-                        Toast.makeText(this, "Failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    });
+            viewModel.createTask(title, description,
+                    memberIds.get(selectedMember), memberNames.get(selectedMember),
+                    actPriority.getText().toString(), start, deadlineMillis);
         });
-    }
 
-    private void loadMembers(MaterialAutoCompleteTextView dropdown) {
-        db.collection("memberships").whereEqualTo("workspaceId", workspaceId).get()
-                .addOnSuccessListener(snap -> {
-                    List<DocumentSnapshot> docs = snap.getDocuments();
-                    if (docs.isEmpty()) return;
-                    int[] remaining = {docs.size()};
-                    List<String[]> loaded = new ArrayList<>(); // {userId, name}
+        // The screen only observes the ViewModel
+        viewModel.getMembers().observe(this, list -> {
+            List<Member> sorted = new ArrayList<>(list);
+            sorted.sort((a, b) -> a.getName().compareToIgnoreCase(b.getName()));
 
-                    for (DocumentSnapshot m : docs) {
-                        String userId = m.getString("userId");
-                        db.collection("users").document(userId).get().addOnCompleteListener(task -> {
-                            String name = "Unknown";
-                            if (task.isSuccessful() && task.getResult().exists()
-                                    && task.getResult().getString("name") != null) {
-                                name = task.getResult().getString("name");
-                            }
-                            loaded.add(new String[]{userId, name});
-                            remaining[0]--;
-                            if (remaining[0] == 0) applyMembers(dropdown, loaded);
-                        });
-                    }
-                })
-                .addOnFailureListener(e -> Toast.makeText(this,
-                        "Could not load members: " + e.getMessage(), Toast.LENGTH_LONG).show());
-    }
+            memberIds.clear();
+            memberNames.clear();
+            for (Member m : sorted) {
+                memberIds.add(m.getUserId());
+                memberNames.add(m.getName());
+            }
+            if (memberNames.isEmpty()) return;
 
-    private void applyMembers(MaterialAutoCompleteTextView dropdown, List<String[]> loaded) {
-        loaded.sort((a, b) -> a[1].compareToIgnoreCase(b[1]));
-        memberIds.clear();
-        memberNames.clear();
-        for (String[] m : loaded) {
-            memberIds.add(m[0]);
-            memberNames.add(m[1]);
-        }
-        dropdown.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, memberNames));
+            actAssignTo.setAdapter(new ArrayAdapter<>(this,
+                    android.R.layout.simple_list_item_1, memberNames));
 
-        // Default to yourself
-        selectedMember = Math.max(0, memberIds.indexOf(myUid));
-        dropdown.setText(memberNames.get(selectedMember), false);
+            // Default to yourself
+            selectedMember = Math.max(0, memberIds.indexOf(myUid));
+            actAssignTo.setText(memberNames.get(selectedMember), false);
+        });
+
+        viewModel.isLoading().observe(this, loading -> {
+            btnCreate.setEnabled(!loading);
+            btnCreate.setText(loading ? "Creating..." : "Create Task");
+        });
+
+        viewModel.isCreated().observe(this, created -> {
+            if (created) {
+                Toast.makeText(this, "Task created", Toast.LENGTH_SHORT).show();
+                finish();
+            }
+        });
+
+        viewModel.getError().observe(this, message -> {
+            if (message != null) {
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                viewModel.clearError();
+            }
+        });
+
+        viewModel.loadMembers();
     }
 
     private void pickDate(TextInputEditText target, boolean isDeadline) {

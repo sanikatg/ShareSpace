@@ -56,7 +56,8 @@ public class HomeFragment extends Fragment {
         taskAdapter = new TaskAdapter(todayTasks);
         // Status changes move into a repository in part 2
         taskAdapter.setOnTaskClick(t ->
-                TaskUtils.showActions(requireActivity(), t, false, viewModel::load));
+                TaskUtils.chooseAction(requireActivity(), t, false,
+                        status -> viewModel.updateStatus(t, status)));
         rvTasks.setAdapter(taskAdapter);
 
         view.findViewById(R.id.btnCreateWorkspace).setOnClickListener(v ->

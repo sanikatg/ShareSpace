@@ -9,38 +9,65 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.firestore.DocumentSnapshot;
-import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
 import java.util.ArrayList;
 import java.util.List;
 
 public class MyWorkFragment extends Fragment {
 
+    private MyWorkViewModel viewModel;
     private final List<Task> todo = new ArrayList<>();
     private final List<Task> inProgress = new ArrayList<>();
     private final List<Task> done = new ArrayList<>();
     private TaskAdapter todoAdapter, progressAdapter, doneAdapter;
-    private TextView tvTodo, tvProgress, tvDone;
-    private TextView tvEmptyWork;
 
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_my_work, container, false);
+        viewModel = new ViewModelProvider(this).get(MyWorkViewModel.class);
 
-        tvTodo = view.findViewById(R.id.tvTodoHeading);
-        tvProgress = view.findViewById(R.id.tvProgressHeading);
-        tvDone = view.findViewById(R.id.tvDoneHeading);
-        tvEmptyWork = view.findViewById(R.id.tvEmptyWork);
+        TextView tvTodo = view.findViewById(R.id.tvTodoHeading);
+        TextView tvProgress = view.findViewById(R.id.tvProgressHeading);
+        TextView tvDone = view.findViewById(R.id.tvDoneHeading);
+        TextView tvEmptyWork = view.findViewById(R.id.tvEmptyWork);
+        LinearProgressIndicator progress = view.findViewById(R.id.progressWork);
 
         todoAdapter = setupList(view, R.id.rvTodo, todo);
         progressAdapter = setupList(view, R.id.rvProgress, inProgress);
         doneAdapter = setupList(view, R.id.rvDone, done);
+
+        // The screen only observes the ViewModel
+        viewModel.getGroups().observe(getViewLifecycleOwner(), g -> {
+            replace(todo, g.todo);
+            replace(inProgress, g.inProgress);
+            replace(done, g.done);
+            todoAdapter.notifyDataSetChanged();
+            progressAdapter.notifyDataSetChanged();
+            doneAdapter.notifyDataSetChanged();
+
+            tvTodo.setText("TO DO · " + todo.size());
+            tvProgress.setText("IN PROGRESS · " + inProgress.size());
+            tvDone.setText("COMPLETED · " + done.size());
+            tvEmptyWork.setVisibility(
+                    todo.isEmpty() && inProgress.isEmpty() && done.isEmpty()
+                            ? View.VISIBLE : View.GONE);
+        });
+
+        viewModel.isLoading().observe(getViewLifecycleOwner(), loading ->
+                progress.setVisibility(loading ? View.VISIBLE : View.GONE));
+
+        viewModel.getError().observe(getViewLifecycleOwner(), message -> {
+            if (message != null) {
+                Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show();
+                viewModel.clearError();
+            }
+        });
+
         return view;
     }
 
@@ -49,55 +76,21 @@ public class MyWorkFragment extends Fragment {
         rv.setLayoutManager(new LinearLayoutManager(requireContext()));
         TaskAdapter adapter = new TaskAdapter(tasks);
         // Tap a task to change its status
-        adapter.setOnTaskClick(t -> TaskUtils.showActions(requireActivity(), t, false, this::loadTasks));
+        adapter.setOnTaskClick(t ->
+                TaskUtils.chooseAction(requireActivity(), t, false,
+                        status -> viewModel.updateStatus(t, status)));
         rv.setAdapter(adapter);
         return adapter;
+    }
+
+    private void replace(List<Task> target, List<Task> source) {
+        target.clear();
+        target.addAll(source);
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        loadTasks();
-    }
-
-    // Tasks assigned to the logged-in user, across all workspaces
-    private void loadTasks() {
-        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
-        if (user == null) return;
-
-        FirebaseFirestore.getInstance().collection("tasks")
-                .whereEqualTo("assignedTo", user.getUid()).get()
-                .addOnSuccessListener(snap -> {
-                    if (!isAdded()) return;
-                    todo.clear();
-                    inProgress.clear();
-                    done.clear();
-
-                    for (DocumentSnapshot d : snap.getDocuments()) {
-                        Task t = TaskUtils.fromDoc(d);
-                        if (t.getStatus().equals("Completed")) done.add(t);
-                        else if (t.getStatus().equals("In Progress")) inProgress.add(t);
-                        else todo.add(t);
-                    }
-                    TaskUtils.sortByDeadline(todo);
-                    TaskUtils.sortByDeadline(inProgress);
-                    TaskUtils.sortByDeadline(done);
-
-                    todoAdapter.notifyDataSetChanged();
-                    progressAdapter.notifyDataSetChanged();
-                    doneAdapter.notifyDataSetChanged();
-
-                    tvTodo.setText("TO DO · " + todo.size());
-                    tvProgress.setText("IN PROGRESS · " + inProgress.size());
-                    tvDone.setText("COMPLETED · " + done.size());
-                    tvEmptyWork.setVisibility(
-                            todo.isEmpty() && inProgress.isEmpty() && done.isEmpty() ? View.VISIBLE : View.GONE);
-                })
-                .addOnFailureListener(e -> {
-                    if (isAdded()) {
-                        Toast.makeText(requireContext(), "Could not load tasks: " + e.getMessage(),
-                                Toast.LENGTH_LONG).show();
-                    }
-                });
+        viewModel.load();
     }
 }

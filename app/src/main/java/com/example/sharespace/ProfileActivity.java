@@ -10,11 +10,12 @@ import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.lifecycle.ViewModelProvider;
 import com.google.android.material.appbar.MaterialToolbar;
-import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.auth.FirebaseUser;
 
 public class ProfileActivity extends AppCompatActivity {
+
+    private ProfileViewModel viewModel;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -22,16 +23,15 @@ public class ProfileActivity extends AppCompatActivity {
         setContentView(R.layout.activity_profile);
         UiUtils.applyInsets(findViewById(R.id.main));
 
+        viewModel = new ViewModelProvider(this).get(ProfileViewModel.class);
+
         MaterialToolbar toolbar = findViewById(R.id.toolbar);
         toolbar.setNavigationOnClickListener(v -> finish());
-        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
-        if (user != null) {
-            String name = user.getDisplayName() == null || user.getDisplayName().isEmpty()
-                    ? "User" : user.getDisplayName();
-            ((TextView) findViewById(R.id.tvProfileName)).setText(name);
-            ((TextView) findViewById(R.id.tvProfileEmail)).setText(user.getEmail());
-            ((TextView) findViewById(R.id.tvAvatar)).setText(name.substring(0, 1).toUpperCase());
-        }
+
+        String name = viewModel.getName();
+        ((TextView) findViewById(R.id.tvProfileName)).setText(name);
+        ((TextView) findViewById(R.id.tvProfileEmail)).setText(viewModel.getEmail());
+        ((TextView) findViewById(R.id.tvAvatar)).setText(name.substring(0, 1).toUpperCase());
 
         String[] labels = {"Edit Profile", "Notifications", "Theme", "Help", "Logout"};
         int[] icons = {R.drawable.ic_edit, R.drawable.ic_notifications,
@@ -52,25 +52,26 @@ public class ProfileActivity extends AppCompatActivity {
             icon.setColorFilter(color);
             if (isLogout) label.setTextColor(color);
 
-            final String name = labels[i];
-            row.setOnClickListener(v -> onSettingClicked(name));
+            final String item = labels[i];
+            row.setOnClickListener(v -> onSettingClicked(item));
             list.addView(row);
         }
     }
 
-    private void onSettingClicked(String name) {
-        switch (name) {
+    private void onSettingClicked(String item) {
+        switch (item) {
             case "Notifications":
                 startActivity(new Intent(this, NotificationsActivity.class));
                 break;
             case "Logout":
-                FirebaseAuth.getInstance().signOut();
+                viewModel.logout();
+                // Back to Login, clearing every screen behind it
                 Intent intent = new Intent(this, LoginActivity.class);
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                 startActivity(intent);
                 break;
             default:
-                Toast.makeText(this, name + " coming soon", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, item + " coming soon", Toast.LENGTH_SHORT).show();
                 break;
         }
     }

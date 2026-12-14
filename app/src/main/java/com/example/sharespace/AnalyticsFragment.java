@@ -12,26 +12,17 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.ViewModelProvider;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
-import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.firestore.DocumentSnapshot;
-import com.google.firebase.firestore.FirebaseFirestore;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 public class AnalyticsFragment extends Fragment {
 
-    private FirebaseFirestore db;
+    private AnalyticsViewModel viewModel;
     private LayoutInflater layoutInflater;
-
     private final List<String> wsIds = new ArrayList<>();
-    private final List<String> wsNames = new ArrayList<>();
-    private String selectedId = null;
-    private int loadToken = 0; // ignores results of an older, outdated load
 
     private MaterialAutoCompleteTextView actWorkspace;
     private TextView tvTotal, tvCompleted, tvPending, tvOverdue;
@@ -44,7 +35,7 @@ public class AnalyticsFragment extends Fragment {
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_analytics, container, false);
-        db = FirebaseFirestore.getInstance();
+        viewModel = new ViewModelProvider(this).get(AnalyticsViewModel.class);
         layoutInflater = inflater;
 
         actWorkspace = view.findViewById(R.id.actWorkspace);
@@ -57,10 +48,39 @@ public class AnalyticsFragment extends Fragment {
         tvFairWork = view.findViewById(R.id.tvFairWork);
         progressOverall = view.findViewById(R.id.progressOverall);
         workloadList = view.findViewById(R.id.workloadList);
+        LinearProgressIndicator progress = view.findViewById(R.id.progressAnalytics);
 
-        actWorkspace.setOnItemClickListener((parent, v, position, id) -> {
-            selectedId = wsIds.get(position);
-            loadAnalytics();
+        actWorkspace.setOnItemClickListener((parent, v, position, id) ->
+                viewModel.selectWorkspace(wsIds.get(position)));
+
+        // The screen only observes the ViewModel
+        viewModel.getWorkspaces().observe(getViewLifecycleOwner(), list -> {
+            wsIds.clear();
+            List<String> names = new ArrayList<>();
+            for (Workspace w : list) {
+                wsIds.add(w.getId());
+                names.add(w.getName());
+            }
+            if (list.isEmpty()) {
+                showNoWorkspace();
+                return;
+            }
+            actWorkspace.setAdapter(new ArrayAdapter<>(requireContext(),
+                    android.R.layout.simple_list_item_1, names));
+            int selected = wsIds.indexOf(viewModel.getSelectedId());
+            if (selected >= 0) actWorkspace.setText(names.get(selected), false);
+        });
+
+        viewModel.getSummary().observe(getViewLifecycleOwner(), this::render);
+
+        viewModel.isLoading().observe(getViewLifecycleOwner(), loading ->
+                progress.setVisibility(loading ? View.VISIBLE : View.GONE));
+
+        viewModel.getError().observe(getViewLifecycleOwner(), message -> {
+            if (message != null) {
+                Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show();
+                viewModel.clearError();
+            }
         });
 
         return view;
@@ -69,71 +89,40 @@ public class AnalyticsFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        loadWorkspaces();
+        viewModel.loadWorkspaces();
     }
 
-    // Workspaces this user belongs to
-    private void loadWorkspaces() {
-        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
-        if (user == null) return;
+    private void render(AnalyticsViewModel.Summary s) {
+        tvTotal.setText(String.valueOf(s.total));
+        tvCompleted.setText(String.valueOf(s.completed));
+        tvPending.setText(String.valueOf(s.pending));
+        tvOverdue.setText(String.valueOf(s.overdue));
+        tvPercent.setText(s.percent + "%");
+        progressOverall.setProgress(s.percent);
+        tvProgressCaption.setText(s.completed + " of " + s.total + " tasks completed");
 
-        db.collection("memberships").whereEqualTo("userId", user.getUid()).get()
-                .addOnSuccessListener(snap -> {
-                    if (!isAdded()) return;
-                    List<DocumentSnapshot> docs = snap.getDocuments();
-                    if (docs.isEmpty()) {
-                        showNoWorkspace();
-                        return;
-                    }
-                    int[] remaining = {docs.size()};
-                    List<String[]> loaded = new ArrayList<>(); // {id, name}
+        int max = s.rows.isEmpty() ? 0 : s.rows.get(0).count;
+        workloadList.removeAllViews();
+        for (AnalyticsViewModel.Row r : s.rows) {
+            View row = layoutInflater.inflate(R.layout.item_workload, workloadList, false);
 
-                    for (DocumentSnapshot m : docs) {
-                        String wsId = m.getString("workspaceId");
-                        if (wsId == null) {
-                            if (--remaining[0] == 0) applyWorkspaces(loaded);
-                            continue;
-                        }
-                        db.collection("workspaces").document(wsId).get().addOnCompleteListener(task -> {
-                            if (task.isSuccessful() && task.getResult().exists()
-                                    && task.getResult().getString("workspaceName") != null) {
-                                loaded.add(new String[]{wsId, task.getResult().getString("workspaceName")});
-                            }
-                            if (--remaining[0] == 0) applyWorkspaces(loaded);
-                        });
-                    }
-                })
-                .addOnFailureListener(this::showError);
-    }
+            ((TextView) row.findViewById(R.id.tvName)).setText(r.name);
+            ((TextView) row.findViewById(R.id.tvCount)).setText(
+                    r.count + (r.count == 1 ? " open task" : " open tasks"));
 
-    private void applyWorkspaces(List<String[]> loaded) {
-        if (!isAdded()) return;
-        if (loaded.isEmpty()) {
-            showNoWorkspace();
-            return;
+            LinearProgressIndicator bar = row.findViewById(R.id.progress);
+            bar.setProgress(max == 0 ? 0 : r.count * 100 / max);
+
+            // FairWork: highlight the members with the lightest load
+            if (s.uneven && r.count == s.min) {
+                bar.setIndicatorColor(ContextCompat.getColor(requireContext(), R.color.accent));
+            }
+            workloadList.addView(row);
         }
-        loaded.sort((a, b) -> a[1].compareToIgnoreCase(b[1]));
-
-        wsIds.clear();
-        wsNames.clear();
-        for (String[] w : loaded) {
-            wsIds.add(w[0]);
-            wsNames.add(w[1]);
-        }
-        actWorkspace.setAdapter(new ArrayAdapter<>(requireContext(),
-                android.R.layout.simple_list_item_1, wsNames));
-
-        // Keep the previous choice if it still exists
-        if (selectedId == null || !wsIds.contains(selectedId)) selectedId = wsIds.get(0);
-        actWorkspace.setText(wsNames.get(wsIds.indexOf(selectedId)), false);
-
-        loadAnalytics();
+        tvFairWork.setText(s.fairWork);
     }
 
     private void showNoWorkspace() {
-        wsIds.clear();
-        wsNames.clear();
-        selectedId = null;
         actWorkspace.setText("", false);
         workloadList.removeAllViews();
         tvTotal.setText("0");
@@ -144,128 +133,5 @@ public class AnalyticsFragment extends Fragment {
         progressOverall.setProgress(0);
         tvProgressCaption.setText("0 of 0 tasks completed");
         tvFairWork.setText("Create or join a workspace to see analytics.");
-    }
-
-    // Loads the tasks and the members of the selected workspace, then draws the screen
-    private void loadAnalytics() {
-        final int token = ++loadToken;
-        final String wsId = selectedId;
-        final List<Task> tasks = new ArrayList<>();
-        final Map<String, String> members = new HashMap<>(); // userId -> name
-        final int[] pending = {2};
-
-        db.collection("tasks").whereEqualTo("workspaceId", wsId).get()
-                .addOnSuccessListener(snap -> {
-                    for (DocumentSnapshot d : snap.getDocuments()) tasks.add(TaskUtils.fromDoc(d));
-                    if (--pending[0] == 0 && token == loadToken) render(tasks, members);
-                })
-                .addOnFailureListener(this::showError);
-
-        db.collection("memberships").whereEqualTo("workspaceId", wsId).get()
-                .addOnSuccessListener(snap -> {
-                    List<DocumentSnapshot> docs = snap.getDocuments();
-                    if (docs.isEmpty()) {
-                        if (--pending[0] == 0 && token == loadToken) render(tasks, members);
-                        return;
-                    }
-                    int[] left = {docs.size()};
-                    for (DocumentSnapshot m : docs) {
-                        String uid = m.getString("userId");
-                        db.collection("users").document(uid).get().addOnCompleteListener(t -> {
-                            String name = "Unknown";
-                            if (t.isSuccessful() && t.getResult().exists()
-                                    && t.getResult().getString("name") != null) {
-                                name = t.getResult().getString("name");
-                            }
-                            members.put(uid, name);
-                            if (--left[0] == 0 && --pending[0] == 0 && token == loadToken) {
-                                render(tasks, members);
-                            }
-                        });
-                    }
-                })
-                .addOnFailureListener(this::showError);
-    }
-
-    private void render(List<Task> tasks, Map<String, String> members) {
-        if (!isAdded()) return;
-
-        // Counts
-        int total = tasks.size(), completed = 0, overdue = 0, pending = 0;
-        Map<String, Integer> openCount = new HashMap<>();
-        Map<String, String> names = new HashMap<>(members);
-        for (String uid : members.keySet()) openCount.put(uid, 0); // members with no tasks show 0
-
-        for (Task t : tasks) {
-            if (t.isCompleted()) {
-                completed++;
-                continue;
-            }
-            if (t.isOverdue()) overdue++; else pending++;
-
-            String uid = t.getAssignedTo();
-            if (!names.containsKey(uid)) {
-                names.put(uid, t.getAssignedToName().isEmpty() ? "Unknown" : t.getAssignedToName());
-            }
-            openCount.put(uid, openCount.getOrDefault(uid, 0) + 1);
-        }
-
-        int percent = total == 0 ? 0 : completed * 100 / total;
-        tvTotal.setText(String.valueOf(total));
-        tvCompleted.setText(String.valueOf(completed));
-        tvPending.setText(String.valueOf(pending));
-        tvOverdue.setText(String.valueOf(overdue));
-        tvPercent.setText(percent + "%");
-        progressOverall.setProgress(percent);
-        tvProgressCaption.setText(completed + " of " + total + " tasks completed");
-
-        // Workload: busiest member first
-        List<Map.Entry<String, Integer>> rows = new ArrayList<>(openCount.entrySet());
-        rows.sort((a, b) -> {
-            if (!a.getValue().equals(b.getValue())) return b.getValue() - a.getValue();
-            return names.get(a.getKey()).compareToIgnoreCase(names.get(b.getKey()));
-        });
-
-        int max = rows.isEmpty() ? 0 : rows.get(0).getValue();
-        int min = rows.isEmpty() ? 0 : rows.get(rows.size() - 1).getValue();
-        boolean uneven = rows.size() >= 2 && (max - min) >= 2;
-
-        workloadList.removeAllViews();
-        for (Map.Entry<String, Integer> r : rows) {
-            View row = layoutInflater.inflate(R.layout.item_workload, workloadList, false);
-            int count = r.getValue();
-
-            ((TextView) row.findViewById(R.id.tvName)).setText(names.get(r.getKey()));
-            ((TextView) row.findViewById(R.id.tvCount)).setText(
-                    count + (count == 1 ? " open task" : " open tasks"));
-
-            LinearProgressIndicator bar = row.findViewById(R.id.progress);
-            bar.setProgress(max == 0 ? 0 : count * 100 / max);
-
-            // FairWork: highlight members with the lightest load
-            if (uneven && count == min) {
-                bar.setIndicatorColor(ContextCompat.getColor(requireContext(), R.color.accent));
-            }
-            workloadList.addView(row);
-        }
-
-        // FairWork message (task count only, so it is an indicator, not proof)
-        if (rows.size() < 2) {
-            tvFairWork.setText("⚖️ FairWork: add more members to compare workloads.");
-        } else if (uneven) {
-            String lightest = names.get(rows.get(rows.size() - 1).getKey());
-            String busiest = names.get(rows.get(0).getKey());
-            tvFairWork.setText("⚖️ FairWork: " + lightest + " currently has fewer open tasks ("
-                    + min + " vs " + max + " for " + busiest + ").\nBased on task count only.");
-        } else {
-            tvFairWork.setText("⚖️ FairWork: open tasks look evenly distributed.\nBased on task count only.");
-        }
-    }
-
-    private void showError(Exception e) {
-        if (isAdded()) {
-            Toast.makeText(requireContext(), "Could not load analytics: " + e.getMessage(),
-                    Toast.LENGTH_LONG).show();
-        }
     }
 }

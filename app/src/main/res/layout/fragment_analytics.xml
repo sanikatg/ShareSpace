@@ -12,6 +12,14 @@
         android:orientation="vertical"
         android:padding="20dp">
 
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/progressAnalytics"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:indeterminate="true"
+            android:visibility="gone" />
+
         <!-- Workspace selector -->
         <com.google.android.material.textfield.TextInputLayout
             style="@style/AppDropdown"

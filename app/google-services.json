@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "162734185635",
+    "project_id": "sharespace-1a692",
+    "storage_bucket": "sharespace-1a692.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:162734185635:android:421abf1ee63b3903283316",
+        "android_client_info": {
+          "package_name": "com.example.sharespace"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBCbjuescLUcsULqNX1zWDYRE_PLTLsN-I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

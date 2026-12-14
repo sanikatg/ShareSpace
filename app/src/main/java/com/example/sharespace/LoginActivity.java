@@ -5,71 +5,77 @@ import android.os.Bundle;
 import android.util.Patterns;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.lifecycle.ViewModelProvider;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
-import com.google.firebase.auth.FirebaseAuth;
 
 public class LoginActivity extends AppCompatActivity {
-
-    private FirebaseAuth auth;
-    private MaterialButton btnLogin;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_login);
 
-        auth = FirebaseAuth.getInstance();
+        AuthViewModel viewModel = new ViewModelProvider(this).get(AuthViewModel.class);
 
         TextInputEditText etEmail = findViewById(R.id.etEmail);
         TextInputEditText etPassword = findViewById(R.id.etPassword);
-        btnLogin = findViewById(R.id.btnLogin);
+        MaterialButton btnLogin = findViewById(R.id.btnLogin);
 
         btnLogin.setOnClickListener(v -> {
             String email = text(etEmail);
             String password = text(etPassword);
 
             if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-                etEmail.setError("Enter a valid email"); return;
+                etEmail.setError("Enter a valid email");
+                return;
             }
             if (password.isEmpty()) {
-                etPassword.setError("Enter your password"); return;
+                etPassword.setError("Enter your password");
+                return;
             }
-
-            setLoading(true);
-            auth.signInWithEmailAndPassword(email, password)
-                    .addOnSuccessListener(result -> {
-                        Intent intent = new Intent(this, MainActivity.class);
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                        startActivity(intent);
-                    })
-                    .addOnFailureListener(e -> {
-                        setLoading(false);
-                        Toast.makeText(this, ErrorUtils.friendly(e), Toast.LENGTH_LONG).show();
-                    });
+            viewModel.login(email, password);
         });
 
         findViewById(R.id.tvRegister).setOnClickListener(v ->
                 startActivity(new Intent(this, RegisterActivity.class)));
 
-        // Sends a real password reset email
         findViewById(R.id.tvForgot).setOnClickListener(v -> {
             String email = text(etEmail);
             if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
                 etEmail.setError("Enter your email first");
                 return;
             }
-            auth.sendPasswordResetEmail(email)
-                    .addOnSuccessListener(a -> Toast.makeText(this,
-                            "Password reset email sent", Toast.LENGTH_LONG).show())
-                    .addOnFailureListener(e -> Toast.makeText(this,
-                            ErrorUtils.friendly(e), Toast.LENGTH_LONG).show());
+            viewModel.resetPassword(email);
         });
-    }
 
-    private void setLoading(boolean loading) {
-        btnLogin.setEnabled(!loading);
-        btnLogin.setText(loading ? "Logging in..." : "Login");
+        // The screen only observes the ViewModel
+        viewModel.isLoading().observe(this, loading -> {
+            btnLogin.setEnabled(!loading);
+            btnLogin.setText(loading ? "Logging in..." : "Login");
+        });
+
+        viewModel.isAuthenticated().observe(this, ok -> {
+            if (ok) {
+                Intent intent = new Intent(this, MainActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                startActivity(intent);
+            }
+        });
+
+        viewModel.getError().observe(this, message -> {
+            if (message != null) {
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                viewModel.clearError();
+            }
+        });
+
+        viewModel.getMessage().observe(this, message -> {
+            if (message != null) {
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                viewModel.clearMessage();
+            }
+        });
     }
 
     private String text(TextInputEditText field) {
